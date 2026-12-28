@@ -17,6 +17,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15-intel]
         python-version: ['3.11', '3.14']
+        exclude: >-
+          ${{ fromJSON(vars.RULECANON_SKIP_MACOS == 'true' && '[{"os":"macos-15-intel"}]' || '[]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -72,6 +74,10 @@ jobs:
             grep -Fq "\`$code\`" "$report"
           done
           if grep -Fq 'fixture-only-input' "$report"; then exit 1; fi
+          status=0
+          .smoke/bin/rulecanon check --source examples/findings/agents.yaml --format json > "$RUNNER_TEMP/findings.json" || status=$?
+          test "$status" -eq 1
+          cmp examples/findings/report.json "$RUNNER_TEMP/findings.json"
       - name: Verify Markdown migration with the installed wheel
         run: |
           cd "$RUNNER_TEMP/rulecanon-demo"
@@ -397,19 +403,20 @@ jobs:
 
   gui:
     name: gui (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ fromJSON('{
+        "windows-x64": "windows-latest",
+        "linux-x64": "ubuntu-latest",
+        "macos-arm64": "macos-15",
+        "macos-x64": "macos-15-intel"
+      }')[matrix.target] }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: windows-x64
-            runner: windows-latest
-          - target: linux-x64
-            runner: ubuntu-latest
-          - target: macos-arm64
-            runner: macos-15
-          - target: macos-x64
-            runner: macos-15-intel
+        target: [windows-x64, linux-x64, macos-arm64, macos-x64]
+        exclude: >-
+          ${{ fromJSON(vars.RULECANON_SKIP_MACOS == 'true'
+            && '[{"target":"macos-arm64"},{"target":"macos-x64"}]' || '[]') }}
     steps:
       - uses: actions/checkout@v6
         with:
